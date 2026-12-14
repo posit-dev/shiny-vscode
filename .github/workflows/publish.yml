@@ -85,6 +85,10 @@ jobs:
       github.event_name == 'push' &&
       needs.check-ref.outputs.should_publish == 'true' &&
       github.repository_owner == 'posit-dev'
+    permissions:
+      contents: read
+      # OIDC trusted publishing to the Visual Studio Marketplace (no PAT)
+      id-token: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -94,9 +98,12 @@ jobs:
       - run: npm ci
 
       - name: Publish to Visual Studio Marketplace
-        uses: HaaLeo/publish-vscode-extension@v2
-        with:
-          pat: ${{ secrets.VSCE_PAT }}
-          skipDuplicate: true
-          registryUrl: https://marketplace.visualstudio.com
-          preRelease: ${{ needs.check-ref.outputs.is_prerelease }}
+        env:
+          IS_PRERELEASE: ${{ needs.check-ref.outputs.is_prerelease }}
+        run: |
+          set -euo pipefail
+          args=(--oidc --skip-duplicate)
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            args+=(--pre-release)
+          fi
+          npx --yes "@vscode/vsce@^4.1.1" publish "${args[@]}"
